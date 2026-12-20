@@ -1885,8 +1885,78 @@ PUT /me/password {"current_password": "...", "new_password": "..."}
 ```
 
 Changing a password asks for the current one, so a leaked token alone can't
-take over the account. Not built: password reset, which needs email, and
-rate limiting, which needs shared state.
+take over the account. Not built: password reset, which needs email; see
+the next section for slowing down guessing.
+
+### Rate limiting
+
+Without a limit, anyone can try passwords as fast as the server answers.
+`popplers.ratelimit` lets each key (an IP, an email) make a burst of
+attempts, then one more per interval:
+
+```python
+import datetime
+
+from popplers.ratelimit import Limiter, client_ip
+
+login_ip = Limiter(burst=50, refill_every=datetime.timedelta(minutes=1))
+login_email = Limiter(burst=50, refill_every=datetime.timedelta(minutes=5))
+
+
+class LoginHandler(popplers.rest.JSONHandler):
+    async def post(self, request):
+        data = await self.body()
+        ip, email = client_ip(request), data["email"].lower()
+        await login_ip.check(ip)       # 429 before any database or hashing
+        await login_email.check(email)
+
+        account_id = await check_password(self.db, data["email"], data["password"])
+        if account_id is None:
+            await login_ip.hit(ip)     # count failures only
+            await login_email.hit(email)
+            raise popplers.HTTPError(status_code=401, developer_message="Invalid email or password")
+
+        await login_email.reset(email)  # a success forgives the account, not the IP
+        ...
+```
+
+```
+POST /login, 51st wrong password in a minute
+-> 429 {"error_code": "RATE_LIMITED", "user_message": "Too many attempts. Try again in 1 minute."}
+   Retry-After: 60
+```
+
+`check` refuses without recording, so call it first and a refusal costs a
+dictionary lookup: no query, no password hash. `hit` counts an attempt,
+`take` checks and counts in one step (for things where every attempt
+counts, like sending an email), and `reset` forgets a key.
+
+Why both keys: the IP limit stops one machine guessing; the email limit
+stops many machines guessing one account, so it should refill slowly.
+Keying by the email as typed, account or not, keeps the limit from
+revealing which emails have accounts. Resetting the IP on success would let
+an attacker with one real account clear their limit, so only the email is
+reset.
+
+The algorithm is GCRA, a leaky bucket that stores one time per key: how far
+into the future the key has spent its allowance. Each attempt moves it one
+interval later; an attempt that would move it more than `burst` intervals
+past now is refused. A refused attempt moves nothing, so hammering costs the
+attacker time but can't lock a real person out for longer than one
+interval at a time.
+
+Keys live in memory, in the process: tiny (one float per key, swept when
+expired, capped at `max_keys`), but reset on restart and not shared between
+processes. Run one process, or give `Limiter(store=...)` a shared store with
+the same `attempt` method.
+
+`client_ip(request)` finds the caller behind proxies. The connection comes
+from your proxy, and the real address is in X-Forwarded-For, which anyone
+can also send. Reading right to left, it skips addresses of trusted proxies
+(private networks by default) and returns the first other one. That's safe
+when the public-facing proxy overwrites the header a client sends, as Caddy
+does by default; pass `trusted_proxies` if your proxies aren't on private
+addresses.
 
 ### Signing in with an identity provider (OIDC)
 
