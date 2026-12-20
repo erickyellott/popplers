@@ -1,0 +1,44 @@
+{
+  "saved_at": "2026-11-01T01:54:57",
+  "label": "added granian",
+  "duration": 10,
+  "connections": 64,
+  "results": {
+    "popplers": {
+      "rps": 49161.599802532364,
+      "p50_ms": 1.2545,
+      "p99_ms": 2.524792,
+      "success_rate": 1.0
+    },
+    "popplers/granian": {
+      "rps": 89335.00530878,
+      "p50_ms": 0.712417,
+      "p99_ms": 0.914709,
+      "success_rate": 1.0
+    },
+    "starlette": {
+      "rps": 47672.55794997659,
+      "p50_ms": 1.297792,
+      "p99_ms": 2.6075410000000003,
+      "success_rate": 1.0
+    },
+    "fastapi": {
+      "rps": 24748.12076220804,
+      "p50_ms": 2.540292,
+      "p99_ms": 5.067542,
+      "success_rate": 1.0
+    },
+    "django": {
+      "rps": 3597.4902858739097,
+      "p50_ms": 16.960041,
+      "p99_ms": 33.894041,
+      "success_rate": 1.0
+    },
+    "tornado": {
+      "rps": 13530.066044581952,
+      "p50_ms": 4.729208000000001,
+      "p99_ms": 4.818875,
+      "success_rate": 1.0
+    }
+  }
+}

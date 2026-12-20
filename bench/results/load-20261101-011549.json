@@ -1,0 +1,38 @@
+{
+  "saved_at": "2026-11-01T01:15:49",
+  "label": "after validation, Router, handler.app",
+  "duration": 10,
+  "connections": 64,
+  "results": {
+    "popplers": {
+      "rps": 48750.190065944844,
+      "p50_ms": 1.260375,
+      "p99_ms": 2.548917,
+      "success_rate": 1.0
+    },
+    "starlette": {
+      "rps": 46967.36444388102,
+      "p50_ms": 1.310541,
+      "p99_ms": 2.6498749999999998,
+      "success_rate": 1.0
+    },
+    "fastapi": {
+      "rps": 24725.001699579578,
+      "p50_ms": 2.535625,
+      "p99_ms": 5.060458000000001,
+      "success_rate": 1.0
+    },
+    "django": {
+      "rps": 3514.984798926888,
+      "p50_ms": 17.0495,
+      "p99_ms": 36.891417000000004,
+      "success_rate": 1.0
+    },
+    "tornado": {
+      "rps": 12835.954308509487,
+      "p50_ms": 4.991,
+      "p99_ms": 5.1566670000000006,
+      "success_rate": 1.0
+    }
+  }
+}

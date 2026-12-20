@@ -1,0 +1,16 @@
+<label for="{{ prefix }}-{{ field.name }}">{{ field.name }}{% if field.required %} *{% endif %}</label>
+{% if field.kind == "select" %}
+  <select id="{{ prefix }}-{{ field.name }}" name="{{ field.name }}" data-type="{{ field.data_type }}">
+    <option value=""></option>
+    {% for choice in field.choices %}
+      <option value="{{ choice }}" {% if choice == field.value %}selected{% endif %}>{{ choice }}</option>
+    {% endfor %}
+  </select>
+{% elif field.kind == "json" %}
+  <textarea id="{{ prefix }}-{{ field.name }}" name="{{ field.name }}" data-type="{{ field.data_type }}">{{ field.value }}</textarea>
+{% else %}
+  <input id="{{ prefix }}-{{ field.name }}" name="{{ field.name }}" data-type="{{ field.data_type }}"
+    type="{{ "number" if field.kind == "number" else "text" }}"
+    {% if field.step %}step="{{ field.step }}"{% endif %} value="{{ field.value }}">
+{% endif %}
+{% if field.hint %}<div class="hint">{{ field.hint }}</div>{% endif %}

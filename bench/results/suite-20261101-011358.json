@@ -1,0 +1,9 @@
+{
+  "saved_at": "2026-11-01T01:13:58",
+  "label": "after validation, Router, handler.app",
+  "results": {
+    "raw_asgi_ping": 0.25673124999999997,
+    "ping": 3.8004021,
+    "not_found": 3.7776771
+  }
+}

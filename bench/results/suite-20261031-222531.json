@@ -1,0 +1,10 @@
+{
+  "saved_at": "2026-10-31T22:25:31",
+  "label": "first run",
+  "results": {
+    "raw_asgi_ping": 0.21678125,
+    "ping": 3.8700854,
+    "param_route_json": 5.826756250000001,
+    "not_found": 3.8440791500000002
+  }
+}

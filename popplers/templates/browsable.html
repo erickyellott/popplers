@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ request.method }} {{ request.path }} · {{ title }}</title>
+<style nonce="{{ nonce }}">
+  :root { color-scheme: light dark; --muted: #888; --line: #8884; --accent: #2a6df4; }
+  body { font: 15px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 960px; padding: 1.5rem; }
+  header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
+  header a { color: inherit; text-decoration: none; font-weight: 600; }
+  nav.crumbs a { color: var(--accent); }
+  h1 { font-size: 1.4rem; margin: 0.5rem 0; }
+  .description { white-space: pre-line; color: var(--muted); }
+  .endpoint { margin: 0.6rem 0; }
+  .endpoint .description { margin: 0.25rem 0 0; }
+  .verb { display: inline-block; border: 1px solid var(--line); border-radius: 4px; padding: 0.1rem 0.5rem; font-size: 0.85rem; }
+  .verb b { font-family: ui-monospace, monospace; }
+  .verb span { color: var(--muted); }
+  .status { font-family: ui-monospace, monospace; }
+  .status.error { color: #d33; }
+  pre { background: #8881; border: 1px solid var(--line); border-radius: 4px; padding: 0.75rem; overflow-x: auto; font-size: 0.85rem; }
+  pre a { color: var(--accent); }
+  section { margin: 1.5rem 0; }
+  h2 { font-size: 1.05rem; margin: 0 0 0.5rem; }
+  form { display: grid; grid-template-columns: max-content 1fr; gap: 0.4rem 0.75rem; align-items: center; }
+  form label { font-family: ui-monospace, monospace; font-size: 0.85rem; }
+  form .hint { grid-column: 2; color: var(--muted); font-size: 0.8rem; margin-top: -0.3rem; }
+  form .actions { grid-column: 1 / -1; display: flex; gap: 0.5rem; }
+  input, select, textarea { font: inherit; padding: 0.25rem 0.4rem; }
+  textarea { font-family: ui-monospace, monospace; font-size: 0.85rem; min-height: 6rem; }
+  button { font: inherit; padding: 0.3rem 0.9rem; cursor: pointer; }
+  button.danger { color: #d33; }
+  .pages { display: flex; gap: 1rem; align-items: center; }
+  .pages a { color: var(--accent); }
+  .muted { color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">{{ title }}</a>
+  <nav class="crumbs">
+    {% for label, href in breadcrumbs %}
+      {% if not loop.first %} / {% endif %}<a href="{{ href }}">{{ label }}</a>
+    {% endfor %}
+  </nav>
+</header>
+
+{% if route %}
+  <h1>{{ route.pattern }}</h1>
+  {% for verb in route.verbs %}
+    <div class="endpoint">
+      <div class="verb">
+        <b>{{ verb.method }}</b> {{ verb.name }}
+        {% if verb.permissions is none %}<span>no permissions listed</span>
+        {% elif verb.permissions %}<span>{{ verb.permissions | join(", ") }}</span>
+        {% else %}<span>any signed-in account</span>{% endif %}
+      </div>
+      {% if verb.description %}<p class="description">{{ verb.description }}</p>{% endif %}
+    </div>
+  {% endfor %}
+{% endif %}
+
+<section>
+  <p class="status {% if status.value >= 400 %}error{% endif %}">
+    {{ request.method }} {{ request.path }}{% if request.query_string %}?{{ request.query_string.decode("latin-1") }}{% endif %}
+    → {{ status.value }} {{ status.phrase }}
+    {% if location %} · Location: <a href="{{ location }}">{{ location }}</a>{% endif %}
+  </p>
+  {% if status.value == 401 %}
+    <p class="muted">Your browser will ask for your email and password. It remembers them until you close it.</p>
+  {% endif %}
+  {% if pages %}
+    <div class="pages">
+      {% if pages.previous %}<a href="{{ pages.previous }}">← Previous</a>{% endif %}
+      <span class="muted">Page {{ pages.page }} of {{ pages.total_pages }}</span>
+      {% if pages.next %}<a href="{{ pages.next }}">Next →</a>{% endif %}
+    </div>
+  {% endif %}
+  <pre>{{ json_html }}</pre>
+  <p class="muted"><a href="{{ request.path }}?format=json">Raw JSON</a></p>
+</section>
+
+{% if query_fields %}
+  <section>
+    <h2>Query</h2>
+    <form method="get" id="query-form">
+      {% for field in query_fields %}
+        {% with prefix="query" %}{% include "browsable_field.html" %}{% endwith %}
+      {% endfor %}
+      <div class="actions"><button type="submit">GET</button></div>
+    </form>
+  </section>
+{% endif %}
+
+{% if route %}
+  {% for verb in route.verbs if verb.has_body %}
+    <section>
+      <h2>{{ verb.method }}</h2>
+      <form class="body-form" data-method="{{ verb.method }}">
+        {% for field in verb.body_fields %}
+          {% with prefix=verb.method %}{% include "browsable_field.html" %}{% endwith %}
+        {% endfor %}
+        <label for="raw-{{ verb.method }}">raw JSON</label>
+        <textarea id="raw-{{ verb.method }}" name="__raw" placeholder="{&quot;field&quot;: &quot;value&quot;}"></textarea>
+        <div class="hint">If filled in, sent as is instead of the fields above.</div>
+        <div class="actions"><button type="submit">{{ verb.method }}</button></div>
+      </form>
+    </section>
+  {% endfor %}
+  {% for verb in route.verbs if verb.method == "DELETE" %}
+    <section>
+      <h2>DELETE</h2>
+      <button class="danger" id="delete-button">DELETE {{ request.path }}</button>
+    </section>
+  {% endfor %}
+  <section id="result-section" hidden>
+    <h2>Result</h2>
+    <p class="status" id="result-status"></p>
+    <pre id="result-body"></pre>
+  </section>
+{% endif %}
+
+<script nonce="{{ nonce }}">
+  // GET: leave empty inputs out of the query string, so they mean "not set".
+  const queryForm = document.getElementById("query-form");
+  if (queryForm) {
+    queryForm.addEventListener("submit", () => {
+      for (const input of queryForm.elements) {
+        if (input.name && !input.value) input.disabled = true;
+      }
+    });
+  }
+
+  // Convert an input's text to the JSON type its field expects.
+  function convert(text, type) {
+    if (type.startsWith("list:")) {
+      const itemType = type.slice(5);
+      return text.split(",").map(s => s.trim()).filter(Boolean).map(s => convert(s, itemType));
+    }
+    switch (type) {
+      case "int": return parseInt(text, 10);
+      case "float": return parseFloat(text);
+      case "bool": return text === "true";
+      case "json": return JSON.parse(text);
+      default: return text;
+    }
+  }
+
+  // Send a request as JSON and show the result. The browser adds the
+  // Basic credentials it remembers.
+  async function send(method, body) {
+    const options = { method, headers: { accept: "application/json" } };
+    if (body !== undefined) {
+      options.headers["content-type"] = "application/json";
+      options.body = body;
+    }
+    const response = await fetch(location.pathname, options);
+    const text = await response.text();
+    let shown = text;
+    try { shown = JSON.stringify(JSON.parse(text), null, 2); } catch {}
+    document.getElementById("result-section").hidden = false;
+    document.getElementById("result-status").textContent = `${method} ${location.pathname} → ${response.status} ${response.statusText}`;
+    document.getElementById("result-body").textContent = shown || "(no body)";
+    document.getElementById("result-section").scrollIntoView({ behavior: "smooth" });
+  }
+
+  for (const form of document.querySelectorAll(".body-form")) {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const raw = form.elements["__raw"].value.trim();
+      let body = raw;
+      if (!raw) {
+        const data = {};
+        try {
+          for (const input of form.elements) {
+            if (!input.name || input.name === "__raw" || input.value === "") continue;
+            data[input.name] = convert(input.value, input.dataset.type);
+          }
+        } catch (error) {
+          alert(`Couldn't read the form: ${error.message}`);
+          return;
+        }
+        body = JSON.stringify(data);
+      }
+      await send(form.dataset.method, body);
+    });
+  }
+
+  const deleteButton = document.getElementById("delete-button");
+  if (deleteButton) {
+    deleteButton.addEventListener("click", async () => {
+      if (confirm(`Delete ${location.pathname}?`)) await send("DELETE");
+    });
+  }
+</script>
+</body>
+</html>
