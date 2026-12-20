@@ -24,7 +24,7 @@ business, changed without touching a handler. Raise a 403 if not.
     account.can("shipment.update")                       # True: "shipment.*" covers it
 
 Signing in with an identity provider (OIDC) needs a dependency, so it lives
-in its own module.
+in its own module, `popplers.oidc`.
 """
 
 import asyncio

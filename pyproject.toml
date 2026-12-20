@@ -12,6 +12,7 @@ dependencies = []
 pg = ["psycopg[binary,pool]"]
 browsable = ["jinja2"]
 argon2 = ["argon2-cffi"]
+oidc = ["httpx2>=2.18"]
 
 [tool.uv.build-backend]
 module-root = ""

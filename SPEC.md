@@ -1888,6 +1888,103 @@ Changing a password asks for the current one, so a leaked token alone can't
 take over the account. Not built: password reset, which needs email, and
 rate limiting, which needs shared state.
 
+### Signing in with an identity provider (OIDC)
+
+"Sign in with Google" (or Apple, Microsoft, any OpenID Connect provider),
+for a browser. The app is the *relying party*: the provider says who the
+person is, and the app decides what that means. Install the `oidc` extra
+(httpx2) and `import popplers.oidc`.
+
+```python
+google = popplers.oidc.Provider(
+    issuer="https://accounts.google.com",
+    client_id=settings.GOOGLE_CLIENT_ID,
+    client_secret=settings.GOOGLE_CLIENT_SECRET,
+    redirect_uri="https://planetexpress.com/auth/google/callback",
+)   # scopes default to ("openid", "email", "profile")
+```
+
+Two handlers. The first sends the browser to the provider; the second comes
+back with a code and trades it for an identity.
+
+```python
+PENDING_COOKIE = "oidc_pending"
+
+
+class GoogleStartHandler(popplers.Handler):
+    async def get(self, request):
+        url, pending = await google.start()   # extra params: google.start(prompt="select_account")
+        response = popplers.Response(status_code=303, headers={"location": url})
+        response.set_cookie(
+            PENDING_COOKIE, pending, max_age=600, httponly=True, secure=True, samesite="lax"
+        )
+        return response
+
+
+class GoogleCallbackHandler(popplers.Handler):
+    async def get(self, request):
+        identity = await google.finish(request.query_params, request.cookies.get(PENDING_COOKIE))
+        # identity.subject         "1078..."  the provider's id for them; never changes
+        # identity.email           "leela@planetexpress.com"
+        # identity.email_verified  True
+        # identity.name            "Turanga Leela"
+        # identity.claims          everything in the ID token
+        account_id = await queries.account_for_identity(self.app.db, "google", identity)
+        ...  # sign them in as any login does, then redirect into the app
+```
+
+`pending` is a string holding three random values the callback must see
+again: `state`, `nonce`, and the PKCE verifier. Popplers never stores it;
+the app keeps it however it keeps things, and a short-lived cookie is the
+usual place. It's bound to this browser, and it's useless without the code
+the provider hands back to the same browser.
+
+`finish` checks everything before returning, and raises a 401 if anything's
+off, so a handler only ever sees a real identity:
+
+```
+GET /auth/google/start
+-> 303 to https://accounts.google.com/o/oauth2/v2/auth?client_id=...&state=...&nonce=...&code_challenge=...
+   Set-Cookie: oidc_pending=...; Max-Age=600; HttpOnly; Secure; SameSite=Lax
+
+GET /auth/google/callback?code=...&state=<matches>        -> the handler runs, with an identity
+GET /auth/google/callback?code=...&state=<doesn't match>  -> 401 "Sign-in didn't work. Please try again."
+GET /auth/google/callback, no pending cookie (expired)    -> 401, same
+GET /auth/google/callback?error=access_denied             -> 401, same (they said no)
+code rejected by the provider, or an ID token whose
+issuer, audience, expiry, or nonce is wrong               -> 401, same
+```
+
+How it works, in order:
+
+1. **Discovery.** The first `start` or `finish` reads
+   `<issuer>/.well-known/openid-configuration` for the provider's
+   endpoints, and keeps them on the `Provider`. `await google.discover()`
+   does it early, from `startup`, so a typo in the issuer fails at boot.
+2. **Start.** Makes `state` (ties the callback to this browser, so nobody
+   can feed you their own code), a `nonce` (ties the ID token to this
+   attempt), and a PKCE verifier, sending only its SHA-256 (the challenge),
+   so an intercepted code can't be redeemed without it.
+3. **Finish.** Compares `state`, then POSTs the code, the verifier, and the
+   client secret to the token endpoint, and checks the ID token it gets
+   back: the issuer, that the audience is this client, that it hasn't
+   expired (with a minute of leeway), and the nonce.
+
+The ID token's signature isn't checked. The token comes straight from the
+provider's token endpoint over TLS, in the app's own request, and OpenID
+Connect Core (3.1.3.7) lets a client rely on that instead of checking the
+signature. A token that arrives any other way (from a browser, or another
+service) would need it; that's not built.
+
+Which account an identity belongs to is the app's business, like everything
+in this module: popplers gives you a verified `subject` and email. Match on
+`(provider, subject)`, which never changes, not on email, which can.
+Linking a new identity to an existing account by email is only safe when
+`email_verified` is true.
+
+Not built: refresh tokens and calling the provider's APIs (sign-in needs
+neither), logout at the provider, and checking ID token signatures.
+
 ## 13. Testing
 
 A test client that calls the ASGI app directly, with no server running.

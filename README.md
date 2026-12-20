@@ -33,11 +33,13 @@ uvicorn app:app
   and database errors mapped to HTTP errors.
 - A browsable API: open an endpoint in a browser to read and try it.
 - Argon2id password hashing (`popplers.argon2`).
+- Sign in with Google or any OpenID Connect provider (`popplers.oidc`).
 
 ## Install
 
 popplers needs Python 3.14 or newer. The core has no dependencies; extras add
-Postgres (`pg`), the browsable API (`browsable`), and Argon2 (`argon2`).
+Postgres (`pg`), the browsable API (`browsable`), Argon2 (`argon2`), and
+OpenID Connect sign-in (`oidc`).
 
 ```sh
 uv add "popplers[pg] @ git+https://github.com/erickyellott/popplers"
