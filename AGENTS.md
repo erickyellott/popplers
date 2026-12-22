@@ -173,7 +173,3 @@ the same type repeatedly, and Pydantic is a hard dependency.
   Internal state attributes (`_body`, `_pairs`) are fine.
 - For non-stdlib imports, `import popplers` and use `popplers.Response`. No
   `from popplers import ...`, no aliases.
-
-<!-- ## More conventions
-     Fill in as they get decided: error response schema, module boundaries,
-     naming. These are the "we already argued about this" notes. -->
